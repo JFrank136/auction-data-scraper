@@ -123,28 +123,17 @@ Email to me
 
 ## Files
 
-- `main.py` - Entry point, orchestrates everything
+- `main.py` - Entry point, orchestrates everything; also prunes old `log/` and `scraper_output/` files
 - `scraper.py` - Web scraping logic
 - `email_sender.py` - Email generation and sending
+- `run_weekly.bat` - Task Scheduler entry point; wraps `main.py` and prunes old `log/scheduler_*.log` files
 - `config.py` - Your settings (not in repo, see config.example.py)
-- `comprehensive_debug.py` - Debugging tool when things break
 
 ## Debugging
 
-If it's not working:
+If it's not working, check `log/scraper_YYYY-MM-DD.log` for that day's run (dated log files, kept for the last 8 weekly runs — older ones and their `scraper_output/auctions_*.txt` result dumps are pruned automatically). `log/scheduler_*.log` has the Task Scheduler / batch-level output for the same run.
 
-```bash
-# See what's happening
-python comprehensive_debug.py
-
-# Test specific search term
-python comprehensive_debug.py --term "cat"
-
-# Ignore date filters to see all data
-python comprehensive_debug.py --all-dates
-```
-
-Check `auction_scraper.log` for detailed error messages.
+If a scheduled run looks like it stalled or ran hours late, check Windows Event Log for sleep/wake events before assuming the scraper broke — this machine uses Modern Standby, which doesn't always keep the laptop awake for the task's full duration even with "wake to run" enabled.
 
 ## Project Structure
 
@@ -178,6 +167,10 @@ auction-data-scraper/
 - Sorted by end date (soonest first)
 - Images embedded
 - Priority locations marked with stars
+
+## Current State
+
+As of Aug 2026: the weekly date-window calculation was fixed to actually look forward (a Sunday run now captures next Monday through the following Sunday — it had regressed to capturing the week already ending on the run day). `log/` and `scraper_output/` now both auto-prune to the last 8 weekly runs. `scraper.py`'s ChromeDriver launch retries once on failure, since a machine wake-from-sleep can occasionally make Chrome slow to start.
 
 ## Future Ideas
 

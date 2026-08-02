@@ -24,6 +24,7 @@ from config import SEARCH_TERMS, OUTPUT_DIR
 # ── Log settings ─────────────────────────────────────────
 LOG_DIR = 'log'
 MAX_LOG_FILES = 8       # Keep last 8 weekly runs (2 months)
+MAX_OUTPUT_FILES = 8    # Keep last 8 weekly result dumps (2 months)
 LOCK_FILE = 'scraper.lock'
 # ─────────────────────────────────────────────────────────
 
@@ -87,6 +88,19 @@ def _prune_old_logs(logger):
             except OSError as e:
                 logger.warning(f"Could not delete {f}: {e}")
 
+def _prune_old_output(logger):
+    """Delete oldest result dump files, keeping only the last MAX_OUTPUT_FILES."""
+    pattern = os.path.join(OUTPUT_DIR, 'auctions_*.txt')
+    output_files = sorted(glob.glob(pattern))
+
+    if len(output_files) > MAX_OUTPUT_FILES:
+        for f in output_files[:len(output_files) - MAX_OUTPUT_FILES]:
+            try:
+                os.remove(f)
+                logger.info(f"Pruned old result file: {f}")
+            except OSError as e:
+                logger.warning(f"Could not delete {f}: {e}")
+
 def save_results_to_file(auctions: List[Dict], filename: str = None):
     """Save scraping results to a file for debugging."""
     if not filename:
@@ -127,6 +141,7 @@ def run_full_scraping(logger):
 
         results_file = save_results_to_file(auctions)
         logger.info(f"Results saved: {results_file}")
+        _prune_old_output(logger)
 
         email_sender = EmailSender()
         success = email_sender.send_email(auctions)
@@ -160,6 +175,7 @@ def run_test_mode(logger):
 
         results_file = save_results_to_file(auctions)
         logger.info(f"Results saved: {results_file}")
+        _prune_old_output(logger)
 
         print(f"\n{'='*50}\nTEST MODE RESULTS\n{'='*50}")
         print(f"Total auctions found: {len(auctions)}")

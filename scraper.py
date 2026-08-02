@@ -44,8 +44,15 @@ class BidFTAScraper:
         chrome_options.add_argument('--window-size=1920,1080')
         chrome_options.add_argument('--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36')
         
-        service = Service(ChromeDriverManager().install())
-        self.driver = webdriver.Chrome(service=service, options=chrome_options)
+        driver_path = ChromeDriverManager().install()
+
+        try:
+            self.driver = webdriver.Chrome(service=Service(driver_path), options=chrome_options)
+        except Exception as e:
+            self.logger.warning(f"Chrome failed to launch ({e}); retrying once in 10s...")
+            time.sleep(10)
+            self.driver = webdriver.Chrome(service=Service(driver_path), options=chrome_options)
+
         self.wait = WebDriverWait(self.driver, SCRAPING_CONFIG['wait_time'])
         
     def close_driver(self):
@@ -54,28 +61,29 @@ class BidFTAScraper:
             self.driver.quit()
             
     def get_week_date_range(self):
-        """Calculate this week's Monday to Sunday date range (includes full weekend)"""
+        """Calculate the upcoming Monday-to-Sunday date range (the week after this one)"""
         now = datetime.now()
 
-        # Find this Monday (start of week)
+        # Find this week's Monday, then jump forward to next Monday (start of the upcoming week)
         days_since_monday = now.weekday()  # Monday=0, Sunday=6
-        monday = now - timedelta(days=days_since_monday)
+        this_monday = now - timedelta(days=days_since_monday)
+        next_monday = this_monday + timedelta(days=7)
 
-        # Find next Monday - olderThan is exclusive, so this includes Sunday auctions
-        next_monday = monday + timedelta(days=7)
+        # Week after next - olderThan is exclusive, so this includes the upcoming Sunday
+        week_after_str_end = next_monday + timedelta(days=7)
 
         # Format for BidFT (they seem to use ISO format with T04:00:00.000Z)
-        monday_str = monday.strftime('%Y-%m-%dT04:00:00.000Z')
         next_monday_str = next_monday.strftime('%Y-%m-%dT04:00:00.000Z')
+        week_after_str = week_after_str_end.strftime('%Y-%m-%dT04:00:00.000Z')
 
-        self.logger.info(f"Week range: {monday.strftime('%Y-%m-%d')} to {(monday + timedelta(days=6)).strftime('%Y-%m-%d')} (includes Sunday)")
+        self.logger.info(f"Week range: {next_monday.strftime('%Y-%m-%d')} to {(next_monday + timedelta(days=6)).strftime('%Y-%m-%d')} (includes Sunday)")
 
-        return monday_str, next_monday_str
+        return next_monday_str, week_after_str
             
     def build_search_url(self, search_term: str) -> str:
         """Build the encoded search URL like BidFT uses"""
         
-        monday_str, next_monday_str = self.get_week_date_range()
+        next_monday_str, week_after_str = self.get_week_date_range()
 
         # Build the search parameters object
         search_params = {
@@ -83,8 +91,8 @@ class BidFTAScraper:
             "locations": CINCINNATI_LOCATIONS,
             "conditions": FILTERS['condition'],
             "sort": "DATE_ASC",  # Oldest first, like in your screenshot
-            "newerThan": monday_str,  # Ends after Monday
-            "olderThan": next_monday_str,  # Ends before next Monday (includes Sunday)
+            "newerThan": next_monday_str,  # Ends after next Monday
+            "olderThan": week_after_str,  # Ends before the Monday after (includes upcoming Sunday)
             "ended": False  # Only active auctions
         }
         

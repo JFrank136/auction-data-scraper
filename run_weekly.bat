@@ -34,28 +34,27 @@ REM Change to the script directory
 cd /d "%~dp0"
 echo Working directory: %cd%
 
-REM ── Prune old scheduler logs (keep last 8) ────────────
+REM ── Prune old scheduler logs (keep last 8, never touch today's own log) ──
 echo Checking for old scheduler logs to prune...
+set LOG_BASENAME=scheduler_%LOG_DATE%.log
 set COUNT=0
-for /f "tokens=*" %%f in ('dir /b /o:d "%LOG_DIR%\scheduler_*.log" 2^>nul') do (
+for /f "tokens=*" %%f in ('dir /b /o:d "%LOG_DIR%\scheduler_*.log" 2^>nul ^| findstr /v /i /x "%LOG_BASENAME%"') do (
     set /a COUNT+=1
-    set OLDEST=%%f
 )
-REM Delete oldest files until we're at or under 8
+REM Delete oldest files (excluding today's, which is still open for writing) until we're at or under 8
 :prune_loop
 if %COUNT% GTR 8 (
+    for /f "tokens=*" %%f in ('dir /b /o:d "%LOG_DIR%\scheduler_*.log" 2^>nul ^| findstr /v /i /x "%LOG_BASENAME%"') do (
+        set OLDEST=%%f
+        goto :prune_found
+    )
+    :prune_found
     echo Pruning old log: %OLDEST%
     del "%LOG_DIR%\%OLDEST%"
     set /a COUNT-=1
-    REM Re-find the new oldest
-    for /f "tokens=*" %%f in ('dir /b /o:d "%LOG_DIR%\scheduler_*.log" 2^>nul') do (
-        set OLDEST=%%f
-        goto :prune_check
-    )
-    :prune_check
     goto :prune_loop
 )
-echo Log count OK: %COUNT% scheduler log(s) in %LOG_DIR%
+echo Log count OK: %COUNT% old scheduler log(s) in %LOG_DIR%
 
 REM ── Verify Python is available ────────────────────────
 py --version >nul 2>&1
