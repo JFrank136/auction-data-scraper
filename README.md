@@ -133,7 +133,7 @@ Email to me
 
 If it's not working, check `log/scraper_YYYY-MM-DD.log` for that day's run (dated log files, kept for the last 8 weekly runs — older ones and their `scraper_output/auctions_*.txt` result dumps are pruned automatically). `log/scheduler_*.log` has the Task Scheduler / batch-level output for the same run.
 
-If a scheduled run looks like it stalled or ran hours late, check Windows Event Log for sleep/wake events before assuming the scraper broke — this machine uses Modern Standby, which doesn't always keep the laptop awake for the task's full duration even with "wake to run" enabled.
+If a scheduled run looks like it stalled or ran hours late, check Windows Event Log for sleep/wake events before assuming the scraper broke — this machine uses Modern Standby, which doesn't always keep the laptop awake for the task's full duration even with "wake to run" enabled. If the machine sleeps mid-scrape, Chrome's session can die and the script hangs with no further log output, getting killed externally without releasing `scraper.lock` — as of Aug 2026 this self-heals (see Current State below), but if a run refuses to start with "Another instance may be running" even after that fix, something's newly wrong.
 
 ## Project Structure
 
@@ -170,7 +170,7 @@ auction-data-scraper/
 
 ## Current State
 
-As of Aug 2026: the weekly date-window calculation was fixed to actually look forward (a Sunday run now captures next Monday through the following Sunday — it had regressed to capturing the week already ending on the run day). `log/` and `scraper_output/` now both auto-prune to the last 8 weekly runs. `scraper.py`'s ChromeDriver launch retries once on failure, since a machine wake-from-sleep can occasionally make Chrome slow to start.
+As of Aug 2026: the weekly date-window calculation was fixed to actually look forward (a Sunday run now captures next Monday through the following Sunday — it had regressed to capturing the week already ending on the run day). `log/` and `scraper_output/` now both auto-prune to the last 8 weekly runs. `scraper.py`'s ChromeDriver launch retries once on failure, since a machine wake-from-sleep can occasionally make Chrome slow to start. `main.py`'s `acquire_lock()` now checks whether the PID in `scraper.lock` is actually alive (`os.kill(pid, 0)`) instead of just checking the file's existence — a run killed mid-scrape (e.g. by the Modern Standby issue above) used to leave a stale lock that blocked every subsequent run, scheduled or manual, until someone deleted the file by hand; now a dead-PID lock is detected and discarded automatically.
 
 ## Future Ideas
 

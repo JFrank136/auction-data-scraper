@@ -1,4 +1,6 @@
 import os
+import glob
+import socket
 import time
 import logging
 import requests
@@ -33,6 +35,63 @@ class BidFTAScraper:
         os.makedirs(OUTPUT_DIR, exist_ok=True)
         os.makedirs(IMAGES_DIR, exist_ok=True)
         
+    def _wait_for_network(self, host='www.google.com', timeout=180, interval=10):
+        """Block until DNS/network is reachable, or timeout elapses.
+
+        Covers the case where Task Scheduler fires the run right after a
+        Modern Standby wake, before Wi-Fi has reconnected — without this,
+        the very first network call (webdriver_manager's version check)
+        fails instantly with no chance to recover.
+        """
+        deadline = time.time() + timeout
+        attempt = 0
+        while time.time() < deadline:
+            try:
+                socket.getaddrinfo(host, 443)
+                if attempt:
+                    self.logger.info("Network is back up.")
+                return True
+            except socket.gaierror:
+                attempt += 1
+                self.logger.warning(f"No network yet (attempt {attempt}); waiting {interval}s...")
+                time.sleep(interval)
+        self.logger.warning("Network still unreachable after waiting; proceeding anyway.")
+        return False
+
+    def _get_cached_driver_path(self):
+        """Find the most recently downloaded chromedriver.exe in the wdm cache."""
+        cache_root = os.path.expanduser('~/.wdm/drivers/chromedriver')
+        candidates = glob.glob(os.path.join(cache_root, '**', 'chromedriver.exe'), recursive=True)
+        if not candidates:
+            return None
+        return max(candidates, key=os.path.getmtime)
+
+    def _get_driver_path(self):
+        """Resolve a chromedriver path, tolerating a flaky/absent network.
+
+        Retries the online version-check a few times, then falls back to
+        the newest driver already cached locally so a run doesn't fail
+        outright just because the network hasn't come up yet.
+        """
+        self._wait_for_network()
+
+        last_error = None
+        for attempt in range(3):
+            try:
+                return ChromeDriverManager().install()
+            except Exception as e:
+                last_error = e
+                self.logger.warning(f"ChromeDriverManager().install() failed (attempt {attempt + 1}/3): {e}")
+                if attempt < 2:
+                    time.sleep(15)
+
+        cached_path = self._get_cached_driver_path()
+        if cached_path:
+            self.logger.warning(f"Falling back to cached ChromeDriver: {cached_path}")
+            return cached_path
+
+        raise last_error
+
     def setup_driver(self):
         """Setup Chrome WebDriver with appropriate options"""
         chrome_options = Options()
@@ -43,8 +102,8 @@ class BidFTAScraper:
         chrome_options.add_argument('--disable-gpu')
         chrome_options.add_argument('--window-size=1920,1080')
         chrome_options.add_argument('--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36')
-        
-        driver_path = ChromeDriverManager().install()
+
+        driver_path = self._get_driver_path()
 
         try:
             self.driver = webdriver.Chrome(service=Service(driver_path), options=chrome_options)

@@ -28,16 +28,28 @@ MAX_OUTPUT_FILES = 8    # Keep last 8 weekly result dumps (2 months)
 LOCK_FILE = 'scraper.lock'
 # ─────────────────────────────────────────────────────────
 
+def _pid_is_running(pid):
+    """Check whether a process with the given PID is currently alive."""
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
 def acquire_lock():
     """
     Prevent duplicate runs from Task Scheduler firing the script more than once.
     Writes a lock file with the current PID. Returns False if already running.
+    A lock file left behind by a crashed/killed process (stale PID) is discarded.
     """
     if os.path.exists(LOCK_FILE):
         with open(LOCK_FILE, 'r') as f:
-            old_pid = f.read().strip()
-        print(f"Lock file found (PID {old_pid}). Another instance may be running. Exiting.")
-        return False
+            old_pid_str = f.read().strip()
+        old_pid = int(old_pid_str) if old_pid_str.isdigit() else None
+        if old_pid is not None and _pid_is_running(old_pid):
+            print(f"Lock file found (PID {old_pid}). Another instance may be running. Exiting.")
+            return False
+        print(f"Stale lock file found (PID {old_pid_str} not running). Removing it.")
     with open(LOCK_FILE, 'w') as f:
         f.write(str(os.getpid()))
     return True
