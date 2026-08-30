@@ -94,6 +94,16 @@ use that week.
 
 `webdriver-manager` downloads a new ChromeDriver build to this cache
 whenever the installed Chrome version changes, and never cleans up old
-ones — as of Aug 2026 there were 7 versions cached (147.x–150.x). Not
-currently causing functional problems, just disk bloat; safe to delete
-manually if it matters.
+ones — as of Aug 2026 there were 7+ versions cached (147.x–151.x).
+
+As of Aug 30 2026 this cache is no longer just disk bloat — it's a
+functional fallback. `scraper.py: _get_driver_path()` retries
+`ChromeDriverManager().install()`'s online version-check a few times, and
+if the network is still down (e.g. Task Scheduler fired right after a
+Modern Standby wake, before Wi-Fi reconnected — see README's
+troubleshooting section) it falls back to the newest `chromedriver.exe`
+found anywhere under this cache via `_get_cached_driver_path()`. Don't
+manually delete this cache to "clean up disk bloat" without knowing that
+emptying it removes the offline fallback along with the old versions —
+keeping at least the most recent one or two builds is worth the disk
+space.
