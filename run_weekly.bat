@@ -56,6 +56,29 @@ if %COUNT% GTR 8 (
 )
 echo Log count OK: %COUNT% old scheduler log(s) in %LOG_DIR%
 
+REM ── Wait for real network connectivity ────────────────
+REM The task can fire late (off a sleeping machine) right as it wakes, before
+REM Wi-Fi/DNS is actually back -- seen 2026-09-07 when ChromeDriverManager
+REM sat retrying internally for ~80 minutes before it got through. Fail fast
+REM instead so Task Scheduler's RestartOnFailure (3x/15min) retries sooner.
+set NET_TRIES=0
+:network_loop
+ping -n 1 8.8.8.8 >nul 2>&1
+if %errorlevel% equ 0 goto network_ok
+set /a NET_TRIES+=1
+if %NET_TRIES% geq 12 goto network_fail
+echo No network connectivity yet (attempt %NET_TRIES%/12) -- waiting 10s...
+timeout /t 10 /nobreak >nul
+goto network_loop
+
+:network_fail
+echo ERROR: no network connectivity after 2 minutes of waiting
+py -c "from email_sender import EmailSender; EmailSender().send_failure_notification('BidFTA scraper aborted: no network connectivity 2 minutes after Task Scheduler started it.')" >nul 2>&1
+goto :error_exit
+
+:network_ok
+echo Network connectivity confirmed.
+
 REM ── Verify Python is available ────────────────────────
 py --version >nul 2>&1
 if %errorlevel% neq 0 (
